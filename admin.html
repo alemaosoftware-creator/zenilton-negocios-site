@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<title>Cupons — Administração · Zenilton Cursos e Treinamentos</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; margin: 0; background: #0f1c2e; color: #eef3f8; }
+  .wrap { max-width: 880px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { font-size: 1.35rem; margin: 8px 0 4px; }
+  h2 { font-size: 1.05rem; margin: 28px 0 10px; }
+  p.sub { color: #a9bccd; margin: 0 0 16px; }
+  .card { background: #16283d; border: 1px solid #27405c; border-radius: 12px; padding: 18px; margin-top: 16px; }
+  label { display: block; font-size: .85rem; color: #a9bccd; margin: 12px 0 4px; }
+  input, select { width: 100%; padding: 11px 12px; border-radius: 8px; border: 1px solid #33506f; background: #0d1826; color: #eef3f8; font-size: 1rem; }
+  input:focus, select:focus { outline: 2px solid #f5b921; border-color: transparent; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  @media (max-width: 560px) { .row { grid-template-columns: 1fr; } }
+  .check { display: flex; align-items: center; gap: 8px; margin-top: 14px; font-size: .95rem; color: #eef3f8; }
+  .check input { width: auto; }
+  button { cursor: pointer; border: 0; border-radius: 8px; padding: 11px 18px; font-size: 1rem; font-weight: 600; }
+  .btn-main { background: #f5b921; color: #231a02; width: 100%; margin-top: 18px; }
+  .btn-mini { padding: 6px 10px; font-size: .82rem; background: #27405c; color: #eef3f8; margin: 2px 2px 2px 0; }
+  .btn-mini.perigo { background: #6e2430; }
+  .msg { border-radius: 8px; padding: 12px 14px; margin-top: 14px; display: none; }
+  .msg.ok { background: #123d24; color: #b9f4cd; display: block; }
+  .msg.err { background: #4a1620; color: #ffc9d1; display: block; }
+  table { width: 100%; border-collapse: collapse; font-size: .92rem; }
+  th, td { text-align: left; padding: 9px 8px; border-bottom: 1px solid #27405c; vertical-align: top; }
+  th { color: #a9bccd; font-weight: 600; }
+  .tag { font-size: .72rem; padding: 2px 7px; border-radius: 99px; background: #27405c; color: #cfe0ef; white-space: nowrap; }
+  .tag.off { background: #4a1620; color: #ffc9d1; }
+  .tag.pub { background: #123d24; color: #b9f4cd; }
+  [hidden] { display: none !important; }
+  .sair { background: none; color: #a9bccd; padding: 4px 0; font-size: .85rem; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Cupons de desconto — Administração</h1>
+  <p class="sub">Zenilton Cursos e Treinamentos · crie, edite e desative cupons. Tudo que salvar aqui vale na hora no site e na geração de boletos.</p>
+
+  <!-- Acesso -->
+  <div class="card" id="acesso-box">
+    <label for="codigo-acesso">Código de acesso do painel</label>
+    <input id="codigo-acesso" type="password" autocomplete="off" placeholder="Digite o código de acesso">
+    <button class="btn-main" id="entrar">Entrar</button>
+    <div class="msg" id="acesso-msg"></div>
+  </div>
+
+  <!-- Painel -->
+  <div id="painel" hidden>
+    <button class="sair" id="sair">Sair do painel</button>
+
+    <h2>Cupons cadastrados</h2>
+    <div class="card" style="padding:6px 12px">
+      <table>
+        <thead><tr><th>Código</th><th>Desconto</th><th>Validade</th><th>Situação</th><th></th></tr></thead>
+        <tbody id="lista"><tr><td colspan="5">Carregando…</td></tr></tbody>
+      </table>
+    </div>
+    <div class="msg" id="lista-msg"></div>
+
+    <h2 id="form-titulo">Novo cupom</h2>
+    <div class="card">
+      <label for="f-codigo">Código do cupom (a palavra que o aluno digita)</label>
+      <input id="f-codigo" type="text" placeholder="Ex.: NATAL50" style="text-transform:uppercase">
+      <div class="row">
+        <div>
+          <label for="f-tipo">Tipo de desconto</label>
+          <select id="f-tipo">
+            <option value="fixo">Valor fixo (R$)</option>
+            <option value="percentual">Percentual (%)</option>
+          </select>
+        </div>
+        <div>
+          <label for="f-valor">Valor do desconto</label>
+          <input id="f-valor" type="number" min="0" step="0.01" placeholder="Ex.: 50">
+        </div>
+      </div>
+      <label for="f-validade">Validade (opcional — deixe vazio para não vencer)</label>
+      <input id="f-validade" type="date">
+      <label class="check"><input type="checkbox" id="f-ativo" checked> Cupom ativo</label>
+      <label class="check"><input type="checkbox" id="f-publico"> Cupom público (aparece para o site reconhecer na hora; deixe desmarcado para cupons só de atendimento, como o VIP100)</label>
+      <button class="btn-main" id="salvar">Salvar cupom</button>
+      <button class="btn-mini" id="limpar" style="margin-top:10px">Limpar / novo</button>
+      <div class="msg" id="form-msg"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var API = "/api/admin/cupons";
+  var codeKey = "zn_admin_codigo";
+  var listaAtual = [];
+
+  function $(id) { return document.getElementById(id); }
+  function codigo() { return sessionStorage.getItem(codeKey) || ""; }
+  function mostrarMsg(el, texto, ok) {
+    el.textContent = texto;
+    el.className = "msg " + (ok ? "ok" : "err");
+  }
+  function fmtValor(c) {
+    return c.tipo === "percentual" ? (c.valor + "%") : ("R$ " + Number(c.valor).toFixed(2).replace(".", ","));
+  }
+  function fmtData(iso) {
+    if (!iso) return "sem validade";
+    var p = iso.split("-");
+    return p.length === 3 ? (p[2] + "/" + p[1] + "/" + p[0]) : iso;
+  }
+
+  function chamar(metodo, corpo) {
+    return fetch(API, {
+      method: metodo,
+      headers: { "Content-Type": "application/json", "x-admin-codigo": codigo() },
+      body: corpo ? JSON.stringify(corpo) : undefined
+    }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) {
+        if (!r.ok) throw new Error(j.erro || ("Erro " + r.status));
+        return j;
+      });
+    });
+  }
+
+  function renderLista() {
+    var tb = $("lista");
+    if (!listaAtual.length) { tb.innerHTML = "<tr><td colspan='5'>Nenhum cupom cadastrado.</td></tr>"; return; }
+    tb.innerHTML = "";
+    listaAtual.forEach(function (c) {
+      var tr = document.createElement("tr");
+      var situacao = (c.ativo === false ? "<span class='tag off'>inativo</span>" : "<span class='tag pub'>ativo</span>") +
+        (c.publico ? " <span class='tag pub'>público</span>" : " <span class='tag'>só atendimento</span>");
+      tr.innerHTML = "<td><strong></strong></td><td></td><td></td><td>" + situacao + "</td><td></td>";
+      tr.children[0].querySelector("strong").textContent = c.codigo;
+      tr.children[1].textContent = fmtValor(c);
+      tr.children[2].textContent = fmtData(c.validade);
+      var acoes = tr.children[4];
+      var bEditar = document.createElement("button"); bEditar.className = "btn-mini"; bEditar.textContent = "Editar";
+      bEditar.addEventListener("click", function () { editar(c); });
+      var bExcluir = document.createElement("button"); bExcluir.className = "btn-mini perigo"; bExcluir.textContent = "Excluir";
+      bExcluir.addEventListener("click", function () {
+        if (!confirm("Excluir o cupom " + c.codigo + "? Quem já pagou não é afetado; o cupom só deixa de funcionar.")) return;
+        chamar("POST", { acao: "excluir", codigo: c.codigo }).then(function (j) {
+          listaAtual = j.cupons || []; renderLista();
+          mostrarMsg($("lista-msg"), "Cupom " + c.codigo + " excluído.", true);
+        }).catch(function (e) { mostrarMsg($("lista-msg"), e.message, false); });
+      });
+      acoes.appendChild(bEditar); acoes.appendChild(bExcluir);
+      tb.appendChild(tr);
+    });
+  }
+
+  function editar(c) {
+    $("f-codigo").value = c.codigo;
+    $("f-tipo").value = c.tipo;
+    $("f-valor").value = c.valor;
+    $("f-validade").value = c.validade || "";
+    $("f-ativo").checked = c.ativo !== false;
+    $("f-publico").checked = c.publico === true;
+    $("form-titulo").textContent = "Editando o cupom " + c.codigo;
+    window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
+  }
+
+  function limparForm() {
+    $("f-codigo").value = ""; $("f-valor").value = ""; $("f-validade").value = "";
+    $("f-tipo").value = "fixo"; $("f-ativo").checked = true; $("f-publico").checked = false;
+    $("form-titulo").textContent = "Novo cupom";
+  }
+
+  function carregar() {
+    return chamar("GET").then(function (j) {
+      listaAtual = j.cupons || [];
+      renderLista();
+      $("acesso-box").hidden = true;
+      $("painel").hidden = false;
+    });
+  }
+
+  $("entrar").addEventListener("click", function () {
+    var v = $("codigo-acesso").value.trim();
+    if (!v) { mostrarMsg($("acesso-msg"), "Digite o código de acesso.", false); return; }
+    sessionStorage.setItem(codeKey, v);
+    carregar().catch(function (e) {
+      sessionStorage.removeItem(codeKey);
+      mostrarMsg($("acesso-msg"), e.message, false);
+    });
+  });
+  $("codigo-acesso").addEventListener("keydown", function (ev) { if (ev.key === "Enter") $("entrar").click(); });
+
+  $("sair").addEventListener("click", function () {
+    sessionStorage.removeItem(codeKey);
+    location.reload();
+  });
+
+  $("limpar").addEventListener("click", limparForm);
+
+  $("salvar").addEventListener("click", function () {
+    var corpo = {
+      codigo: $("f-codigo").value.trim().toUpperCase(),
+      tipo: $("f-tipo").value,
+      valor: Number($("f-valor").value),
+      validade: $("f-validade").value || null,
+      ativo: $("f-ativo").checked,
+      publico: $("f-publico").checked
+    };
+    chamar("POST", corpo).then(function (j) {
+      listaAtual = j.cupons || [];
+      renderLista();
+      mostrarMsg($("form-msg"), "Cupom " + corpo.codigo + " salvo e já valendo no site.", true);
+      limparForm();
+    }).catch(function (e) { mostrarMsg($("form-msg"), e.message, false); });
+  });
+
+  if (codigo()) carregar().catch(function () { sessionStorage.removeItem(codeKey); });
+})();
+</script>
+</body>
+</html>

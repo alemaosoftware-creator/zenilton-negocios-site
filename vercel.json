@@ -1,16 +1,1 @@
-{
-  "rewrites": [
-    {
-      "source": "/",
-      "destination": "/zenilton-negocios-cursos-para-motoristas.html"
-    }
-  ]
-}
-
-
-
-
-
-
-
-
+{"rewrites":[{"destination":"/zenilton-negocios-cursos-para-motoristas.html","source":"/"},{"destination":"/admin.html","source":"/admin"}]}
