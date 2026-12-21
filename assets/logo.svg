@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" role="img" aria-label="Zenilton Cursos e Treinamentos — Cursos 100% online para motoristas profissionais">
+  <rect width="800" height="800" fill="#07130c"/>
+  <circle cx="400" cy="360" r="295" fill="none" stroke="#22c55e" stroke-width="24"/>
+  <text x="400" y="382" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="900" font-size="238" fill="#ffffff" textLength="392" lengthAdjust="spacingAndGlyphs">ZN</text>
+  <text x="400" y="474" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="900" font-size="70" letter-spacing="2" fill="#22c55e" textLength="392" lengthAdjust="spacingAndGlyphs">ZENILTON</text>
+  <text x="400" y="530" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="900" font-size="52" fill="#ffffff" textLength="272" lengthAdjust="spacingAndGlyphs">CURSOS E</text>
+  <text x="400" y="584" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="900" font-size="50" fill="#ffffff" textLength="348" lengthAdjust="spacingAndGlyphs">TREINAMENTOS</text>
+  <text x="400" y="722" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="400" font-size="31" letter-spacing="1" fill="#ffffff" textLength="664" lengthAdjust="spacingAndGlyphs">Cursos 100% online para motoristas profissionais</text>
+</svg>
