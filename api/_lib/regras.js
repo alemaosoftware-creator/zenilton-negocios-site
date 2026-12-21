@@ -1,8 +1,8 @@
-// Regras puras do fluxo de boleto: catálogo de itens/preços, validação de
+// Regras puras do fluxo de pagamento: catálogo de itens/preços, validação de
 // campos e cálculo de desconto. Sem dependências externas — testável isolado.
 // Os preços aqui são os OFICIAIS definidos pelo dono (não alterar sem ordem dele):
 // formação R$ 350 · atualização R$ 250 · NR20+NR35 R$ 200 · avulsos R$ 120 ·
-// pacote 5 cursos no boleto/Pix R$ 1.100.
+// pacote 5 cursos no Pix/boleto R$ 1.100 e no cartão R$ 1.200.
 
 export const CATALOGO = {
   "mopp-formacao":        { descricao: "Curso MOPP — Formação", preco: 350 },
@@ -20,8 +20,19 @@ export const CATALOGO = {
   "nr20nr35":  { descricao: "Cursos NR 20 + NR 35", preco: 200 },
   "defensiva": { descricao: "Curso Direção Defensiva", preco: 120 },
   "socorros":  { descricao: "Curso Primeiros Socorros", preco: 120 },
-  "pacote5":   { descricao: "Pacote com os 5 cursos de formação (MOPP, Carga Indivisível, Escolar, Passageiros e Emergência)", preco: 1100 }
+  "pacote5":   { descricao: "Pacote com os 5 cursos de formação (MOPP, Carga Indivisível, Escolar, Passageiros e Emergência)", preco: 1100, precoCartao: 1200 }
 };
+
+// Formas de pagamento aceitas pelo site e o billingType correspondente no Asaas.
+export const FORMAS = { pix: "PIX", boleto: "BOLETO", cartao: "CREDIT_CARD" };
+
+// Preço base do item conforme a forma de pagamento (o pacote tem preço de
+// cartão diferente do preço de Pix/boleto; os demais itens usam o mesmo).
+export function precoDoItem(item, forma) {
+  if (!item) return null;
+  if (forma === "cartao" && item.precoCartao) return item.precoCartao;
+  return item.preco;
+}
 
 export function somenteDigitos(v) {
   return String(v == null ? "" : v).replace(/\D/g, "");

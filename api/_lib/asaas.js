@@ -51,18 +51,37 @@ export async function obterOuCriarCliente({ nome, cpf, email, telefone }) {
   });
 }
 
-export async function criarCobrancaBoleto({ clienteId, valor, vencimento, descricao, referencia }) {
+export async function criarCobranca({ clienteId, valor, vencimento, descricao, referencia, billingType }) {
   return chamar("/payments", {
     method: "POST",
     body: {
       customer: clienteId,
-      billingType: "BOLETO",
+      billingType: billingType,
       value: valor,
       dueDate: vencimento,
       description: descricao,
       externalReference: referencia
     }
   });
+}
+
+export async function criarCobrancaBoleto(args) {
+  return criarCobranca({ ...args, billingType: "BOLETO" });
+}
+
+// QR Code e copia e cola de uma cobrança Pix (GET /payments/{id}/pixQrCode).
+export async function pixQrCode(cobrancaId) {
+  try {
+    const r = await chamar("/payments/" + encodeURIComponent(cobrancaId) + "/pixQrCode");
+    if (!r) return null;
+    return {
+      copiaECola: r.payload || null,
+      qrCode: r.encodedImage || null,
+      expiracao: r.expirationDate || null
+    };
+  } catch (e) {
+    return null;
+  }
 }
 
 // Linha digitável da cobrança (nem toda cobrança a expõe na criação).
