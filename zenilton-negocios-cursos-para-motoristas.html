@@ -1761,5 +1761,331 @@
         }
       })();
     </script>
+      <!-- Boleto automático via Asaas (21/12/2026): o botão "Pagar no boleto"
+         abre este formulário no próprio site e gera o boleto pela API —
+         o WhatsApp fica só como ajuda. Não remover ao reexportar a página. -->
+    <style>
+      .zn-overlay { position: fixed; inset: 0; background: rgba(6, 14, 24, .72); display: none; align-items: flex-start; justify-content: center; overflow-y: auto; z-index: 9999; padding: 18px 12px; }
+      .zn-overlay.aberto { display: flex; }
+      .zn-box { background: #fff; color: #14212f; border-radius: 14px; max-width: 520px; width: 100%; padding: 22px 20px 26px; box-shadow: 0 18px 50px rgba(0,0,0,.35); }
+      .zn-box h3 { margin: 0 28px 2px 0; font-size: 1.25rem; }
+      .zn-box .zn-sub { color: #51606f; margin: 0 0 14px; }
+      .zn-fechar { float: right; background: none; border: 0; font-size: 1.5rem; line-height: 1; cursor: pointer; color: #51606f; padding: 2px 6px; }
+      .zn-resumo { background: #f2f6fa; border: 1px solid #dbe5ee; border-radius: 10px; padding: 12px 14px; margin-bottom: 14px; font-size: .97rem; }
+      .zn-resumo .linha { display: flex; justify-content: space-between; gap: 12px; padding: 2px 0; }
+      .zn-resumo .total { font-weight: 700; border-top: 1px dashed #c3d2df; margin-top: 6px; padding-top: 8px; }
+      .zn-resumo .desc { color: #177245; }
+      .zn-box label { display: block; font-size: .86rem; color: #3c4c5c; margin: 12px 0 4px; font-weight: 600; }
+      .zn-box input { width: 100%; padding: 11px 12px; border: 1px solid #b9c9d8; border-radius: 8px; font-size: 1rem; }
+      .zn-box input:focus { outline: 2px solid #f5b921; border-color: transparent; }
+      .zn-box .ruim input { border-color: #d33; }
+      .zn-cupom-linha { display: flex; gap: 8px; }
+      .zn-cupom-linha input { flex: 1; text-transform: uppercase; }
+      .zn-cupom-linha button { white-space: nowrap; }
+      .zn-btn { cursor: pointer; border: 0; border-radius: 8px; padding: 11px 16px; font-weight: 700; font-size: 1rem; background: #e8eef4; color: #14212f; }
+      .zn-btn-principal { background: #f5b921; color: #231a02; width: 100%; margin-top: 18px; padding: 14px; font-size: 1.05rem; }
+      .zn-btn-principal:disabled { opacity: .6; cursor: wait; }
+      .zn-msg { border-radius: 8px; padding: 10px 12px; margin-top: 12px; display: none; font-size: .93rem; }
+      .zn-msg.ok { background: #e5f6ec; color: #0d5c31; display: block; }
+      .zn-msg.err { background: #fdeaea; color: #8c1d18; display: block; }
+      .zn-ajuda { margin-top: 14px; font-size: .9rem; color: #51606f; text-align: center; }
+      .zn-ajuda a { color: #0d6e4f; font-weight: 600; }
+      .zn-linha-dig { background: #f2f6fa; border: 1px dashed #9db4c8; border-radius: 8px; padding: 10px 12px; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .86rem; word-break: break-all; margin: 8px 0; }
+      .zn-acoes { display: grid; gap: 8px; margin-top: 12px; }
+      .zn-acoes a.zn-btn { text-align: center; text-decoration: none; display: block; }
+      .zn-ok-titulo { color: #0d5c31; }
+    </style>
+    <script>
+      /* ---------- Boleto automático via Asaas ---------- */
+      (function () {
+        var WA = "https://wa.me/5577991911661?text=";
+        // Cupons conhecidos para ESTIMATIVA na tela. A validação que vale é a
+        // do servidor (/api/boleto), que confere a lista oficial de cupons.
+        var CUPONS = { DESCONTO50: { tipo: "fixo", valor: 50 }, VIP100: { tipo: "fixo", valor: 100 } };
+        fetch("/api/cupons").then(function (r) { return r.json(); }).then(function (j) {
+          (j.cupons || []).forEach(function (c) { CUPONS[c.codigo] = { tipo: c.tipo, valor: c.valor }; });
+        }).catch(function () { /* sem rede: vale a estimativa com os cupons conhecidos */ });
+
+        var CURSOS = [
+          ["MOPP", "mopp", "MOPP — Produtos Perigosos"],
+          ["Carga Indivisível", "carga", "Carga Indivisível"],
+          ["Transporte Escolar", "escolar", "Transporte Escolar"],
+          ["Transporte de Passageiros", "passageiros", "Transporte Coletivo de Passageiros"],
+          ["Transporte de Emergência", "emergencia", "Transporte de Emergência"],
+          ["NR 20", "nr20", "NR 20 — Inflamáveis"],
+          ["NR 35", "nr35", "NR 35 — Trabalho em Altura"],
+          ["Direção Defensiva", "defensiva", "Direção Defensiva"],
+          ["Primeiros Socorros", "socorros", "Primeiros Socorros"]
+        ];
+        var AVULSOS = { nr20: 120, nr35: 120, defensiva: 120, socorros: 120 };
+
+        function identificar(btn) {
+          if (btn.closest(".pkg-box")) {
+            return { id: "pacote5", rotulo: "Pacote com os 5 cursos de formação", preco: 1100 };
+          }
+          var textoBtn = btn.textContent || "";
+          if (/NR 20\s*\+\s*NR 35/.test(textoBtn)) {
+            return { id: "nr20nr35", rotulo: "NR 20 + NR 35 (juntos)", preco: 200 };
+          }
+          var card = btn.closest(".card");
+          var titulo = card && card.querySelector("h3") ? card.querySelector("h3").textContent : "";
+          for (var i = 0; i < CURSOS.length; i++) {
+            if (titulo.indexOf(CURSOS[i][0]) >= 0) {
+              var base = CURSOS[i][1], nome = CURSOS[i][2];
+              if (AVULSOS[base]) return { id: base, rotulo: nome, preco: AVULSOS[base] };
+              if (/Atualização/.test(textoBtn)) return { id: base + "-atualizacao", rotulo: nome + " — Atualização", preco: 250 };
+              return { id: base + "-formacao", rotulo: nome + " — Formação", preco: 350 };
+            }
+          }
+          return null;
+        }
+
+        function fmt(n) { return "R$ " + n.toFixed(2).replace(".", ",").replace(/\B(?=(\d{3})+(?!\d))/g, "."); }
+        function digitos(v) { return String(v || "").replace(/\D/g, ""); }
+        function descontoDe(codigo, preco) {
+          var c = CUPONS[codigo];
+          if (!c) return null;
+          var d = c.tipo === "percentual" ? preco * c.valor / 100 : c.valor;
+          d = Math.min(d, preco - 1);
+          return Math.round(d * 100) / 100;
+        }
+        function cpfOk(v) {
+          var d = digitos(v);
+          if (d.length !== 11 || /^(\d)\1{10}$/.test(d)) return false;
+          for (var n = 9; n <= 10; n++) {
+            var soma = 0;
+            for (var i = 0; i < n; i++) soma += Number(d[i]) * (n + 1 - i);
+            if ((soma * 10) % 11 % 10 !== Number(d[n])) return false;
+          }
+          return true;
+        }
+
+        /* ----- monta a janela ----- */
+        var overlay = document.createElement("div");
+        overlay.className = "zn-overlay";
+        overlay.setAttribute("role", "dialog");
+        overlay.setAttribute("aria-modal", "true");
+        overlay.innerHTML =
+          '<div class="zn-box">' +
+          '  <button class="zn-fechar" type="button" aria-label="Fechar">&times;</button>' +
+          '  <div id="zn-etapa-form">' +
+          '    <h3>Pagar no boleto</h3>' +
+          '    <p class="zn-sub" id="zn-item-rotulo"></p>' +
+          '    <div class="zn-resumo">' +
+          '      <div class="linha"><span>Valor</span><span id="zn-v-original"></span></div>' +
+          '      <div class="linha desc" id="zn-v-desconto-linha" hidden><span id="zn-v-desconto-rotulo"></span><span id="zn-v-desconto"></span></div>' +
+          '      <div class="linha total"><span>Total no boleto</span><span id="zn-v-final"></span></div>' +
+          '    </div>' +
+          '    <label for="zn-cupom">Tem um cupom de desconto?</label>' +
+          '    <div class="zn-cupom-linha">' +
+          '      <input id="zn-cupom" type="text" placeholder="Ex.: DESCONTO50" autocomplete="off">' +
+          '      <button class="zn-btn" type="button" id="zn-cupom-btn">Aplicar</button>' +
+          '    </div>' +
+          '    <div class="zn-msg" id="zn-cupom-msg"></div>' +
+          '    <form id="zn-form" novalidate>' +
+          '      <div class="campo"><label for="zn-nome">Nome completo</label><input id="zn-nome" type="text" autocomplete="name" placeholder="Seu nome completo"></div>' +
+          '      <div class="campo"><label for="zn-cpf">CPF</label><input id="zn-cpf" type="text" inputmode="numeric" autocomplete="off" placeholder="000.000.000-00"></div>' +
+          '      <div class="campo"><label for="zn-email">E-mail</label><input id="zn-email" type="email" autocomplete="email" placeholder="voce@exemplo.com"></div>' +
+          '      <div class="campo"><label for="zn-tel">WhatsApp / telefone (com DDD)</label><input id="zn-tel" type="tel" autocomplete="tel" placeholder="(77) 90000-0000"></div>' +
+          '      <div class="zn-msg" id="zn-erro"></div>' +
+          '      <button class="zn-btn zn-btn-principal" type="submit" id="zn-gerar">Gerar meu boleto</button>' +
+          '    </form>' +
+          '    <p class="zn-ajuda">Prefere ajuda? <a id="zn-ajuda-wa" href="#" target="_blank" rel="noopener">Chamar no WhatsApp</a></p>' +
+          '  </div>' +
+          '  <div id="zn-etapa-resultado" hidden></div>' +
+          '</div>';
+        document.body.appendChild(overlay);
+
+        var atual = null; // { id, rotulo, preco, cupom }
+        function el(id) { return document.getElementById(id); }
+        function msgErro(texto) {
+          var m = el("zn-erro");
+          if (!texto) { m.className = "zn-msg"; m.textContent = ""; return; }
+          m.textContent = texto; m.className = "zn-msg err";
+        }
+        function msgCupom(texto, ok) {
+          var m = el("zn-cupom-msg");
+          if (!texto) { m.className = "zn-msg"; m.textContent = ""; return; }
+          m.textContent = texto; m.className = "zn-msg " + (ok ? "ok" : "err");
+        }
+        function atualizarResumo() {
+          el("zn-v-original").textContent = fmt(atual.preco);
+          var cod = el("zn-cupom").value.trim().toUpperCase();
+          var desc = cod ? descontoDe(cod, atual.preco) : null;
+          atual.cupom = desc !== null ? cod : "";
+          atual.desconto = desc || 0;
+          el("zn-v-desconto-linha").hidden = desc === null;
+          if (desc !== null) {
+            el("zn-v-desconto-rotulo").textContent = "Cupom " + cod;
+            el("zn-v-desconto").textContent = "− " + fmt(desc);
+          }
+          el("zn-v-final").textContent = fmt(atual.preco - atual.desconto);
+        }
+        function aplicarCupom(mostrar) {
+          var cod = el("zn-cupom").value.trim().toUpperCase();
+          if (!cod) { atualizarResumo(); if (mostrar) msgCupom("Digite a palavra do cupom e toque em Aplicar.", false); return; }
+          if (descontoDe(cod, atual.preco) === null) {
+            atualizarResumo();
+            if (mostrar) msgCupom("Cupom “" + cod + "” não reconhecido aqui. Se ele for válido, o desconto é confirmado na geração do boleto.", false);
+            atual.cupom = cod; // deixa o servidor decidir (ele tem a lista completa)
+            return;
+          }
+          atualizarResumo();
+          if (mostrar) msgCupom("Cupom " + cod + " aplicado na estimativa! O valor final é confirmado na geração.", true);
+        }
+
+        function abrir(btn) {
+          var item = identificar(btn);
+          if (!item) return false;
+          atual = { id: item.id, rotulo: item.rotulo, preco: item.preco, cupom: "", desconto: 0 };
+          el("zn-item-rotulo").textContent = item.rotulo;
+          el("zn-etapa-form").hidden = false;
+          el("zn-etapa-resultado").hidden = true;
+          el("zn-etapa-resultado").innerHTML = "";
+          msgErro(""); msgCupom("");
+          // reaproveita o cupom já digitado no cartão/pacote, se houver
+          var scope = btn.closest(".pkg-box") || btn.closest(".card");
+          var inp = scope ? scope.querySelector(".coupon-input") : null;
+          el("zn-cupom").value = inp && inp.value.trim() ? inp.value.trim().toUpperCase() : "";
+          el("zn-ajuda-wa").href = WA + encodeURIComponent("Olá, Zenilton! Quero pagar no boleto o curso " + item.rotulo + " (" + fmt(item.preco) + ") e preciso de ajuda.");
+          atualizarResumo();
+          if (el("zn-cupom").value) aplicarCupom(false);
+          overlay.classList.add("aberto");
+          document.body.style.overflow = "hidden";
+          return true;
+        }
+        function fechar() {
+          overlay.classList.remove("aberto");
+          document.body.style.overflow = "";
+        }
+
+        overlay.addEventListener("click", function (ev) { if (ev.target === overlay) fechar(); });
+        overlay.querySelector(".zn-fechar").addEventListener("click", fechar);
+        document.addEventListener("keydown", function (ev) { if (ev.key === "Escape") fechar(); });
+        document.addEventListener("click", function (ev) {
+          var a = ev.target.closest ? ev.target.closest("a.btn-boleto") : null;
+          if (!a) return;
+          if (abrir(a)) ev.preventDefault();
+        });
+
+        el("zn-cupom-btn").addEventListener("click", function () { aplicarCupom(true); });
+        el("zn-cupom").addEventListener("input", function () { msgCupom(""); atualizarResumo(); });
+
+        el("zn-cpf").addEventListener("input", function () {
+          var d = digitos(this.value).slice(0, 11);
+          var out = d;
+          if (d.length > 9) out = d.slice(0, 3) + "." + d.slice(3, 6) + "." + d.slice(6, 9) + "-" + d.slice(9);
+          else if (d.length > 6) out = d.slice(0, 3) + "." + d.slice(3, 6) + "." + d.slice(6);
+          else if (d.length > 3) out = d.slice(0, 3) + "." + d.slice(3);
+          this.value = out;
+        });
+        el("zn-tel").addEventListener("input", function () {
+          var d = digitos(this.value).slice(0, 11);
+          var out = d;
+          if (d.length > 6) out = "(" + d.slice(0, 2) + ") " + d.slice(2, d.length - 4) + "-" + d.slice(-4);
+          else if (d.length > 2) out = "(" + d.slice(0, 2) + ") " + d.slice(2);
+          else if (d.length > 0) out = "(" + d;
+          this.value = out;
+        });
+
+        function marcar(input, ruim) {
+          var campo = input.closest(".campo");
+          if (campo) campo.classList.toggle("ruim", ruim);
+          return !ruim;
+        }
+
+        el("zn-form").addEventListener("submit", function (ev) {
+          ev.preventDefault();
+          msgErro("");
+          var nome = el("zn-nome"), cpf = el("zn-cpf"), email = el("zn-email"), tel = el("zn-tel");
+          var ok = true;
+          ok = marcar(nome, nome.value.trim().split(/\s+/).filter(Boolean).length < 2) && ok;
+          ok = marcar(cpf, !cpfOk(cpf.value)) && ok;
+          ok = marcar(email, !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.value.trim())) && ok;
+          var telD = digitos(tel.value);
+          ok = marcar(tel, telD.length < 10 || telD.length > 11) && ok;
+          if (!ok) { msgErro("Confira os campos destacados e tente de novo."); return; }
+
+          var botao = el("zn-gerar");
+          botao.disabled = true;
+          botao.textContent = "Gerando seu boleto…";
+
+          fetch("/api/boleto", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              nome: nome.value.trim(),
+              cpf: digitos(cpf.value),
+              email: email.value.trim(),
+              telefone: telD,
+              item: atual.id,
+              cupom: el("zn-cupom").value.trim().toUpperCase()
+            })
+          }).then(function (r) {
+            return r.json().catch(function () { return {}; }).then(function (j) { return { status: r.status, corpo: j }; });
+          }).then(function (resp) {
+            botao.disabled = false;
+            botao.textContent = "Gerar meu boleto";
+            var j = resp.corpo || {};
+            if (resp.status === 200 && j.ok) { mostrarSucesso(j); return; }
+            if (resp.status === 503 && j.pendenteConfiguracao) { mostrarPendente(j, nome.value.trim()); return; }
+            msgErro(j.erro || "Não foi possível gerar o boleto agora. Tente de novo em instantes.");
+          }).catch(function () {
+            botao.disabled = false;
+            botao.textContent = "Gerar meu boleto";
+            msgErro("Falha de conexão ao gerar o boleto. Confira sua internet e tente de novo.");
+          });
+        });
+
+        function mostrarSucesso(j) {
+          el("zn-etapa-form").hidden = true;
+          var r = el("zn-etapa-resultado");
+          var venc = j.vencimento ? j.vencimento.split("-").reverse().join("/") : "";
+          var html =
+            '<h3 class="zn-ok-titulo">Boleto gerado!</h3>' +
+            '<p class="zn-sub">' + j.item + '</p>' +
+            '<div class="zn-resumo">' +
+            (j.desconto > 0 ? '<div class="linha desc"><span>Cupom ' + (j.cupom || "") + '</span><span>− ' + fmt(j.desconto) + '</span></div>' : '') +
+            '<div class="linha total"><span>Valor do boleto</span><span>' + fmt(j.valorFinal) + '</span></div>' +
+            (venc ? '<div class="linha"><span>Vencimento</span><span>' + venc + '</span></div>' : '') +
+            '</div>';
+          if (j.linhaDigitavel) {
+            html += '<label>Linha digitável (pague em qualquer banco ou app)</label>' +
+              '<div class="zn-linha-dig" id="zn-linha">' + j.linhaDigitavel + '</div>' +
+              '<button class="zn-btn" type="button" id="zn-copiar">Copiar linha digitável</button>';
+          }
+          html += '<div class="zn-acoes">';
+          if (j.boletoUrl) html += '<a class="zn-btn" href="' + j.boletoUrl + '" target="_blank" rel="noopener">Abrir o boleto (PDF)</a>';
+          if (j.paginaCobranca) html += '<a class="zn-btn" href="' + j.paginaCobranca + '" target="_blank" rel="noopener">Pagar na página da cobrança</a>';
+          html += '</div>' +
+            '<p class="zn-ajuda">Na página da cobrança você também consegue pagar com Pix. Depois de pagar, é só aguardar a confirmação — qualquer dúvida, <a href="' + WA + encodeURIComponent("Olá, Zenilton! Gerei o boleto do curso " + j.item + " pelo site e quero confirmar minha matrícula.") + '" target="_blank" rel="noopener">chame no WhatsApp</a>.</p>';
+          r.innerHTML = html;
+          r.hidden = false;
+          var copiar = document.getElementById("zn-copiar");
+          if (copiar) copiar.addEventListener("click", function () {
+            var texto = document.getElementById("zn-linha").textContent.trim();
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText(texto).then(function () { copiar.textContent = "Copiado!"; });
+            }
+          });
+        }
+
+        function mostrarPendente(j, nomeAluno) {
+          el("zn-etapa-form").hidden = true;
+          var r = el("zn-etapa-resultado");
+          var resumo = j.resumo || {};
+          var texto =
+            "Olá, Zenilton! Sou " + nomeAluno + " e quero pagar no BOLETO o curso " + (resumo.item || atual.rotulo) +
+            " (valor: " + fmt(resumo.valorFinal != null ? resumo.valorFinal : atual.preco) +
+            (resumo.cupom ? ", com o cupom " + resumo.cupom : "") + "). Pode gerar meu boleto?";
+          r.innerHTML =
+            '<h3>Falta só um passo</h3>' +
+            '<p>A geração automática do boleto está sendo ativada. Toque no botão abaixo que o Zenilton gera o seu boleto na hora pelo WhatsApp — seus dados já vão na mensagem.</p>' +
+            '<div class="zn-acoes"><a class="zn-btn zn-btn-principal" style="margin-top:0" href="' + WA + encodeURIComponent(texto) + '" target="_blank" rel="noopener">Pedir meu boleto no WhatsApp</a></div>';
+          r.hidden = false;
+        }
+      })();
+    </script>
+
   </body>
 </html>
